@@ -24,6 +24,12 @@ from grail_eval import MU, PROBLEMS, GrailProblem, _cr3bp_with_stm
 
 HERE = Path(__file__).parent
 FRAMES_PER_ORBIT = 48
+# Top score on each optimize.esa.int leaderboard (read from the site, 2024 competition)
+LEADERBOARD_TOP = {
+    "tiny-observatory-in-dro": -0.143,
+    "large-observatory-in-dro": -1.923,
+    "large-observatory-in-halo": -1.596,
+}
 LABELS = {
     "tiny-observatory-in-dro": "Tiny · DRO",
     "large-observatory-in-dro": "Large · DRO",
@@ -75,6 +81,7 @@ def instance_data(name):
         "id": name, "label": LABELS[name], "N": N, "g": g,
         "fitness": round(float(P.fitness(x)[0]), 4),
         "bound": round(-3 * best_plane, 4),
+        "leader": LEADERBOARD_TOP[name],
         "ff": np.round(ff, 4).tolist(),
         "worst": int(np.argmin(sums)),
         "snaps": snaps,

@@ -11,28 +11,37 @@ The score is the worst of the three snapshots. Lower fitness is better.
 
 ## Results
 
-| Instance | Satellites | Fitness | Best possible |
-|---|---|---|---|
-| tiny-observatory-in-dro | 5 | **−0.1429** | −0.1429 (optimal) |
-| large-observatory-in-dro | 40 | **−1.42** | −2.79 (upper bound, probably unreachable) |
-| large-observatory-in-halo | 40 | **−1.23** | −2.79 (upper bound, probably unreachable) |
+| Instance | Satellites | Fitness | ESA leaderboard best (2024) | Upper bound |
+|---|---|---|---|---|
+| tiny-observatory-in-dro | 5 | **−0.1429** | −0.143 | −0.1429 (optimal) |
+| large-observatory-in-dro | 40 | **−1.898** | −1.923 | −2.79 (probably unreachable) |
+| large-observatory-in-halo | 40 | **−1.578** | −1.596 | −2.79 (probably unreachable) |
 
-Solutions are in `solutions/` in the competition's submission format.
+Version 1 of the method reached −1.42 (DRO) and −1.23 (halo); version 2 (below) is what
+brought the scores close to the leaderboard. Solutions are in `solutions/` in the
+competition's submission format, and they score the same under ESA's evaluation code
+(no satellite is within 0.001 of a square edge at t1 or t2, far more than the difference
+between the SciPy and heyoka physics).
 
-## Method: search the positions, calculate the velocities
+## Method: choose where each satellite is at t0 and t2, calculate the rest
 
 1. **Physics shortcut.** The mothership's orbit is simulated once. This gives three 6×6
    state transition matrices (STMs). A satellite's position at each snapshot is
    STM × (its 6 start numbers), so the map from start state to positions is **linear**.
-2. **Calculate the velocities.** At t0 a satellite is at its start position. Its 3 velocity
-   numbers then have to keep it on the grid at t1 and t2 (6 targets, 3 unknowns: an
-   overdetermined system). We solve it by **least squares**: the velocity that keeps the
-   satellite as close as possible to its start square.
-3. **Search the positions.** Trying every placement is impossible (441 choose 40 ≈ 10^57).
-   Instead we use **simulated annealing**: repeatedly change one satellite, keep the change
-   if the score improves, and sometimes keep a slightly worse change early on, so the
-   search doesn't get stuck.
-4. **Fast scoring.** Inside the search, the distinct arrows are counted directly instead of
+2. **Version 1: calculate the velocities.** At t0 a satellite is at its start position. Its
+   3 velocity numbers should keep it in the same square at t1 and t2 (6 targets, 3 unknowns:
+   an overdetermined system), solved by **least squares**. The search only moves start
+   positions. (`python solver.py large-dro --method velocity`)
+3. **Version 2: steer two snapshots (default).** The search instead moves where each satellite
+   *is* at t0 and at t2, in grid coordinates. Those 6 numbers fix the 6 start numbers
+   exactly (one square 6×6 linear system, inverted once); the t1 position follows. The
+   search now controls two of the three scored snapshots directly. Same search, same
+   budget: about 25% better scores.
+4. **Search.** Trying every placement is impossible (441 choose 40 ≈ 10^57). We use
+   **simulated annealing**: repeatedly change one satellite, keep the change if the score
+   improves or stays equal, and sometimes keep a slightly worse change early on, so the
+   search doesn't get stuck. `--warm` continues from the saved solution.
+5. **Fast scoring.** Inside the search, the distinct arrows are counted directly instead of
    with the 2D autocorrelation. The final answer is always re-checked with the official
    scoring logic.
 
@@ -46,7 +55,7 @@ Solutions are in `solutions/` in the competition's submission format.
 | `recipes.py` | Prints the STM "recipes" for y at t1 and t2 |
 | `grail_study_guide.html` | Visual study notes |
 | `solutions/*.json` | Best solutions found |
-| `compare.py` | Compares 4 algorithms (random, random + calculated velocities, hill climbing, simulated annealing) on the same evaluation budget → `results/comparison.json` |
+| `compare.py` | Compares 5 algorithms (random, random + calculated velocities, annealing version 1, hill climbing and annealing version 2) on the same evaluation budget → `results/comparison.json` |
 | `visualize.py`, `results_template.html` | Builds `results/grail_results.html`: animation of each solution, its scored shadows and baselines, the algorithm comparison, and the orbit eigenvalues |
 
 ## Run
@@ -54,14 +63,15 @@ Solutions are in `solutions/` in the competition's submission format.
 ```bash
 pip install -r requirements.txt
 python solver.py tiny          # about 10 s
-python solver.py large-dro     # about 2 min
-python solver.py large-halo    # about 2 min
+python solver.py large-dro     # about 8 min
+python solver.py large-halo    # about 8 min
+python solver.py large-dro --warm --temp 0.001 --iters 200000   # continue from the saved solution
 ```
 
 Then, for the results page (open `results/grail_results.html` in a browser):
 
 ```bash
-python compare.py       # about 5 min
+python compare.py       # about 8 min
 python visualize.py
 ```
 

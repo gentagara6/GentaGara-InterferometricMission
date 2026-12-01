@@ -21,7 +21,7 @@
   --good-soft: #e1f3e1;
   --warn: #b35c00;
   --warn-soft: #fbeedd;
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
@@ -31,7 +31,7 @@
     --bg: #0d1017; --surface: #1a1a19; --fg: #f0efec; --muted: #b3b8c4; --faint: #898781;
     --line: #2c2f38; --grid: #26282d; --axis: #383835; --accent: #3987e5; --accent-soft: #1b2b44;
     --cell-empty: #22252b; --good: #0ca30c; --good-soft: #15301a; --warn: #f2a65c; --warn-soft: #3a2a17;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
     color-scheme: dark;
   }
 }
@@ -39,7 +39,7 @@
   --bg: #0d1017; --surface: #1a1a19; --fg: #f0efec; --muted: #b3b8c4; --faint: #898781;
   --line: #2c2f38; --grid: #26282d; --axis: #383835; --accent: #3987e5; --accent-soft: #1b2b44;
   --cell-empty: #22252b; --good: #0ca30c; --good-soft: #15301a; --warn: #f2a65c; --warn-soft: #3a2a17;
-  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -132,8 +132,8 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2
 .ax { stroke: var(--axis); stroke-width: 1; }
 .gridline { stroke: var(--grid); stroke-width: 1; }
 .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-.l1 { stroke: var(--s1); } .l2 { stroke: var(--s2); } .l3 { stroke: var(--s3); } .l4 { stroke: var(--s4); }
-.f1 { fill: var(--s1); } .f2 { fill: var(--s2); } .f3 { fill: var(--s3); } .f4 { fill: var(--s4); }
+.l1 { stroke: var(--s1); } .l2 { stroke: var(--s2); } .l3 { stroke: var(--s3); } .l4 { stroke: var(--s4); } .l5 { stroke: var(--s5); }
+.f1 { fill: var(--s1); } .f2 { fill: var(--s2); } .f3 { fill: var(--s3); } .f4 { fill: var(--s4); } .f5 { fill: var(--s5); }
 .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .band { stroke: none; opacity: 0.14; }
 .ring { stroke: var(--surface); stroke-width: 2; }
@@ -157,7 +157,7 @@ td.best { font-weight: 600; }
 .tip .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .tip .row span:first-child { display: inline-flex; align-items: center; gap: 6px; }
 .tip i { width: 10px; height: 3px; display: inline-block; border-radius: 2px; }
-.bg1 { background: var(--s1); } .bg2 { background: var(--s2); } .bg3 { background: var(--s3); } .bg4 { background: var(--s4); }
+.bg1 { background: var(--s1); } .bg2 { background: var(--s2); } .bg3 { background: var(--s3); } .bg4 { background: var(--s4); } .bg5 { background: var(--s5); }
 .findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 760px) { .findings { grid-template-columns: 1fr; } }
 .findings div { display: flex; flex-direction: column; gap: 4px; }
@@ -173,24 +173,24 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
   <h1>GRAIL Results</h1>
   <p class="lede">Satellites around a mothership in an Earth–Moon orbit form one large telescope. Each satellite gets a start position and velocity; the goal is that every baseline (the arrow between two satellites) is different, after 0, 1 and 2 orbits. Fitness is minus the summed fill factor of the XY, XZ and YZ planes at the worst of the three snapshots; lower is better.</p>
   <div class="tiles" id="tiles"></div>
-  <p class="note">The bound assumes every pair gives a new arrow in every plane at every snapshot (n(n−1)+1 arrows out of (2g−1)² per plane). For 40 satellites it is probably not reachable.</p>
+  <p class="note">The bar shows the score as a share of the bound, which assumes every pair gives a new arrow in every plane at every snapshot (n(n−1)+1 arrows out of (2g−1)² per plane); for 40 satellites it is probably not reachable. The leaderboard values are the best scores submitted to optimize.esa.int during the 2024 competition.</p>
 </header>
 
 <section id="method">
   <div class="eyebrow">Method</div>
-  <h2>Search the positions, calculate the velocities</h2>
+  <h2>Choose where each satellite is at t0 and t2, calculate the rest</h2>
   <div class="flow">
-    <div class="box"><b>Random start</b><span>40 positions near the mothership</span></div>
-    <div class="box key"><b>Change one satellite</b><span>nudge 50% · jump 20% · fine-tune velocity 30%</span></div>
-    <div class="box key"><b>Calculate its velocity</b><span>least squares: stay in the same square at t1 and t2</span></div>
+    <div class="box"><b>Random start</b><span>40 satellites near the mothership</span></div>
+    <div class="box key"><b>Change one satellite</b><span>move its square at t0, at t2, or both</span></div>
+    <div class="box key"><b>Solve its 6 start numbers</b><span>one 6 × 6 linear system: exact, no guessing</span></div>
     <div class="box key"><b>Score it</b><span>count distinct arrows directly, 0.9 ms instead of 2.0 ms</span></div>
     <div class="box key"><b>Keep or undo</b><span>simulated annealing: worse moves sometimes kept, less as it cools</span></div>
     <div class="box"><b>Official check</b><span>re-scored with the ESA logic, saved if better</span></div>
   </div>
   <div class="ideas">
     <div><b>Brute force is impossible</b><span class="muted">441 choose 40 ≈ 1.2 × 10⁵⁷ placements, about 10³⁶ ages of the universe at 1 ms each, before even choosing velocities.</span></div>
-    <div><b>The physics is linear</b><span class="muted">Position at any snapshot = STM × start state. So the 3 velocities can be solved from the 3 positions: 6 targets, 3 unknowns, least squares.</span></div>
-    <div><b>Local search finds the pattern</b><span class="muted">Only one satellite changes per step, so a good pattern isn't destroyed; equal moves let the search wander across flat areas of the score.</span></div>
+    <div><b>The physics is linear</b><span class="muted">Position at any snapshot = STM × start state. Fixing a satellite's square at two snapshots (6 numbers) fixes its 6 start numbers exactly; the third snapshot follows.</span></div>
+    <div><b>Local search finds the pattern</b><span class="muted">Only one satellite changes per step, so a good pattern isn't destroyed. Version 1 moved start positions and calculated a compromise velocity; version 2 moves the snapshot positions themselves and scores about 25% higher.</span></div>
   </div>
 </section>
 
@@ -236,7 +236,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
 
 <section id="algorithms">
   <div class="eyebrow">Algorithms</div>
-  <h2>Four algorithms, same number of evaluations</h2>
+  <h2>Five algorithms, same number of evaluations</h2>
   <p class="muted" id="compIntro"></p>
   <div class="tabs" role="tablist" id="compTabs"></div>
   <div class="card">
@@ -250,7 +250,9 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
   <div class="tablewrap"><table id="compTable"></table></div>
   <div class="findings">
     <div><b>Calculated velocities matter most</b><span class="muted">Random velocities make nearly every satellite drift off the grid, so pure random search stays near 0. Calculating the velocities from the positions turns random guesses into usable solutions; on the tiny instance that alone finds the optimum.</span></div>
-    <div><b>Local search does the rest</b><span class="muted">On 40 satellites, hill climbing and simulated annealing build far better patterns than random guessing. On this short budget hill climbing is ahead, because annealing spends its early steps exploring; in longer runs (100,000 evaluations) the two ended about equal.</span></div>
+    <div><b>Steering two snapshots beats one</b><span class="muted">Version 1 only chooses the t0 pattern and hopes the compromise velocity keeps it at t1 and t2. Version 2 chooses the squares at t0 and t2 directly, so the search controls two of the three scored snapshots. Same search, same budget, much better patterns.</span></div>
+    <div><b>The temperature helps in version 2</b><span class="muted">With version 1, hill climbing and annealing ended about equal. With version 2, annealing is ahead on both large instances (large DRO −1.78 vs −1.69, large halo −1.40 vs −1.32 on average): accepting a few worse moves early pays off when every move can reshape two snapshots.</span></div>
+    <div><b>Long runs close the gap to the leaderboard</b><span class="muted">300,000 steps plus a cooler 200,000-step continuation reached −1.898 on large DRO (leaderboard best −1.923) and −1.578 on large halo (leaderboard best −1.596).</span></div>
   </div>
 </section>
 
@@ -298,6 +300,7 @@ const DATA = __GRAIL_DATA__;
       <div class="big">${fmt(inst.fitness, 3)}</div>
       <div class="meter"><span style="width:${(pct * 100).toFixed(1)}%"></span></div>
       <div class="sub">${(pct * 100).toFixed(0)}% of the bound ${fmt(inst.bound, 3)}</div>
+      <div class="sub">ESA leaderboard best ${fmt(inst.leader, 3)} · ours = ${(inst.fitness / inst.leader * 100).toFixed(0)}% of it</div>
       ${optimal ? '<span class="pill good">✓ optimal</span>' : ""}`;
     tiles.appendChild(t);
   });
@@ -463,7 +466,9 @@ const DATA = __GRAIL_DATA__;
 
   // ---------------- comparison ----------------
   const comp = DATA.comparison;
-  const NAMES = { "random": "Random search", "random+vel": "Random + calculated velocities", "hill-climb": "Hill climbing", "annealing": "Simulated annealing" };
+  const NAMES = { "random": "Random search", "random+vel": "Random + calculated velocities", "annealing-v1": "Annealing, version 1 (velocity)",
+    "hill-climb": "Hill climbing, version 2 (steer t0 + t2)", "annealing": "Annealing, version 2 (steer t0 + t2)" };
+  const SHORT = { "random": "Random", "random+vel": "Random+vel", "annealing-v1": "Anneal v1", "hill-climb": "Hill climb v2", "annealing": "Anneal v2" };
   if (!comp) {
     document.getElementById("algorithms").innerHTML += '<p class="note">Run <code>python compare.py</code> and then <code>python visualize.py</code> to add this chart.</p>';
   } else {
@@ -535,7 +540,7 @@ const DATA = __GRAIL_DATA__;
       for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
       ends.forEach(e => {
         el("circle", { cx: X(n - 1), cy: Y(series[e.k].mean[n - 1]), r: 4, class: `f${e.k + 1} ring` }, svg);
-        el("text", { class: "t-label", x: Wc - m.r + 10, y: e.y + 4 }, svg, `${fmt(e.v, 3)} ${["Random", "Random+vel", "Hill climb", "Annealing"][e.k]}`);
+        el("text", { class: "t-label", x: Wc - m.r + 10, y: e.y + 4 }, svg, `${fmt(e.v, 3)} ${SHORT[comp.algorithms[e.k]]}`);
       });
       const cross = el("line", { class: "cross", x1: 0, x2: 0, y1: m.t, y2: Hc - m.b, visibility: "hidden" }, svg);
       const hit = el("rect", { x: m.l, y: m.t, width: Wc - m.l - m.r, height: Hc - m.t - m.b, fill: "transparent" }, svg);

@@ -1,27 +1,37 @@
 """
-GRAIL solver: search the positions, calculate the velocities.
+GRAIL solver: choose where each satellite is at t0 and at t2, calculate the rest.
 
 Run:
     python solver.py tiny            # 5 satellites, about 10 seconds
-    python solver.py large-dro       # 40 satellites, about 2 minutes
+    python solver.py large-dro       # 40 satellites, about 8 minutes
     python solver.py large-halo      # 40 satellites, unstable orbit (hardest)
 Options:
-    --iters 50000   number of search steps
-    --seed 3        a different seed gives a different random search
-    --temp 0.01     starting temperature of simulated annealing
+    --iters 50000     number of search steps
+    --seed 3          a different seed gives a different random search
+    --temp 0.003      starting temperature of simulated annealing
+    --warm            continue from the saved solution instead of a random start
+    --method velocity use the first version of the method (see below)
 
-The idea (from the study questions):
-  * Q4: at t0 a satellite is exactly at its start position, so the 3 position
-    numbers set the t0 pattern directly.
-  * Q4/Q5: the map is linear, so for a given start position we can CALCULATE
-    the velocity that keeps the satellite as close as possible to its start
-    square at t1 and t2 (least squares, the "best compromise").
-  * Q2: trying everything is impossible, so we SEARCH the positions with
-    simulated annealing: change one satellite a little, keep the change if
-    the score gets better (and sometimes even if it gets a bit worse, so the
-    search doesn't get stuck).
-The result is checked with the official scoring logic in grail_eval.py and
-saved as a submission file in solutions/.
+Two versions of the method:
+
+  "velocity" (version 1)
+    The search moves each satellite's START POSITION. Its velocity is then
+    calculated by least squares so the satellite stays as close as possible
+    to its start square at t1 and t2 (6 wishes, 3 unknowns: a compromise).
+
+  "steer" (version 2, the default, much better)
+    The search moves where each satellite IS at t0 AND where it IS at t2,
+    directly in grid coordinates. Because the physics is linear, these two
+    positions (6 numbers) fix the 6 start numbers exactly: one 6 x 6 system of
+    equations, solved once as a matrix inverse. The t1 position then follows
+    from the physics. So instead of hoping the satellite lands somewhere good
+    at t2, the search chooses it.
+
+In both versions the search is simulated annealing: change one satellite,
+keep the change if the score gets better or stays the same, and sometimes
+keep a slightly worse change early on. The result is checked with the
+official scoring logic in grail_eval.py and saved in solutions/ if it beats
+the saved solution.
 """
 
 import argparse
@@ -41,9 +51,11 @@ SHORT_NAMES = {
 # Sensible defaults per instance: (search steps, starting temperature)
 DEFAULTS = {
     "tiny-observatory-in-dro": (20_000, 0.02),
-    "large-observatory-in-dro": (100_000, 0.01),
-    "large-observatory-in-halo": (100_000, 0.01),
+    "large-observatory-in-dro": (300_000, 0.003),
+    "large-observatory-in-halo": (300_000, 0.003),
 }
+INSIDE = 0.9999   # start positions must be STRICTLY inside (-1, 1) to count at t0
+SOLUTIONS = Path(__file__).parent / "solutions"
 
 
 class Solver:
@@ -60,23 +72,32 @@ class Solver:
         R[1:] /= self.P.inflation_factor
         self.R = R
 
-        # ---- Calculating the velocity (Q4 and Q5) -----------------------------
+        # ---- Version 1: calculate the velocity from the start position -------
         # Position at time k = R_k[:, :3] @ p  +  R_k[:, 3:] @ v
-        #                      (start position)    (start velocity)
-        # We want the position at t1 and at t2 to equal p (stay in the same square).
-        # That's 6 equations for the 3 unknowns in v:
-        #       A @ v = (I - B) @ p
-        # with A = velocity columns of t1 and t2 stacked, B = position columns.
-        # More equations than unknowns -> least squares via the pseudo-inverse.
+        # We want the position at t1 and at t2 to equal p (stay in the same square):
+        #       A @ v = (I - B) @ p        6 equations, 3 unknowns -> least squares
         A = np.vstack([R[1][:, 3:], R[2][:, 3:]])        # 6 x 3
         B = np.vstack([R[1][:, :3], R[2][:, :3]])        # 6 x 3
         I = np.vstack([np.eye(3), np.eye(3)])            # 6 x 3
         self.V = np.linalg.pinv(A) @ (I - B)             # 3 x 3:  v = V @ p
 
+        # ---- Version 2: calculate all 6 start numbers from t0 and t2 ---------
+        # [position at t0; position at t2] = [R_0; R_2] @ state     (6 x 6, square)
+        # so  state = inverse([R_0; R_2]) @ [position at t0; position at t2]
+        self.steer_matrix = np.linalg.inv(np.vstack([R[0], R[2]]))
+
     # ------------------------------------------------------------------------
     def velocity_for(self, p):
-        """Best-compromise start velocity for start position(s) p, within bounds."""
+        """Version 1: best-compromise start velocity for start position(s) p."""
         return np.clip(p @ self.V.T, -10, 10)
+
+    def state_from(self, at_t0, at_t2):
+        """Version 2: the 6 start numbers that put a satellite at `at_t0` (t0)
+        and `at_t2` (t2, as seen on the grid). Clipped to the allowed bounds."""
+        state = np.hstack([at_t0, at_t2]) @ self.steer_matrix.T
+        state[..., :3] = np.clip(state[..., :3], -INSIDE, INSIDE)
+        state[..., 3:] = np.clip(state[..., 3:], -10, 10)
+        return state
 
     def score(self, pos, vel):
         """Same result as the official fitness, but faster.
@@ -102,52 +123,98 @@ class Solver:
             sums.append(total)
         return -min(sums) / (2 * g - 1) ** 2            # worst snapshot, minus sign
 
-    # ------------------------------------------------------------------------
-    def random_move(self, pos, vel):
+    # ---- Version 1 moves ------------------------------------------------------
+    def move_velocity(self, pos, vel):
         """Change ONE satellite. Returns new copies of pos and vel."""
         pos, vel = pos.copy(), vel.copy()
         i = self.rng.integers(self.N)
         r = self.rng.random()
         if r < 0.5:      # nudge: move it a little, recalculate its velocity
-            pos[i] = np.clip(pos[i] + self.rng.normal(0, 0.1, 3), -1, 1)
+            pos[i] = np.clip(pos[i] + self.rng.normal(0, 0.1, 3), -INSIDE, INSIDE)
             vel[i] = self.velocity_for(pos[i])
         elif r < 0.7:    # jump: put it somewhere random, recalculate its velocity
-            pos[i] = self.rng.uniform(-1, 1, 3)
+            pos[i] = self.rng.uniform(-INSIDE, INSIDE, 3)
             vel[i] = self.velocity_for(pos[i])
         else:            # fine-tune: keep the position, adjust the velocity a little
             vel[i] = np.clip(vel[i] + self.rng.normal(0, 0.3, 3), -10, 10)
         return pos, vel
 
-    def anneal(self, iters, temp0, verbose=True):
-        """Simulated annealing over the satellites' start states.
-        With temp0 = 0 it becomes plain hill climbing (only better-or-equal moves)."""
-        pos = self.rng.uniform(-0.3, 0.3, (self.N, 3))   # start near the centre
-        vel = self.velocity_for(pos)
-        cur = self.score(pos, vel)
-        best, best_pos, best_vel = cur, pos, vel
+    # ---- Version 2 moves ------------------------------------------------------
+    def move_steer(self, at_t0, at_t2):
+        """Change where ONE satellite is at t0 and/or t2. Returns (i, new t0, new t2)."""
+        i = self.rng.integers(self.N)
+        a, b = at_t0[i].copy(), at_t2[i].copy()
+        cell = 2 / self.g                               # the width of one square
+        r = self.rng.random()
+        if r < 0.25:   a += self.rng.normal(0, cell, 3)          # nudge at t0
+        elif r < 0.5:  b += self.rng.normal(0, cell, 3)          # nudge at t2
+        elif r < 0.6:  a = self.rng.uniform(-1, 1, 3)            # jump at t0
+        elif r < 0.7:  b = self.rng.uniform(-1, 1, 3)            # jump at t2
+        elif r < 0.85:                                           # shift both the same way
+            d = self.rng.normal(0, cell, 3); a += d; b += d
+        else:                                                    # nudge one axis at both times
+            k = self.rng.integers(3)
+            a[k] += self.rng.normal(0, cell); b[k] += self.rng.normal(0, cell)
+        return i, a, b
+
+    # ------------------------------------------------------------------------
+    def anneal(self, iters, temp0, method="steer", start=None, verbose=True):
+        """Simulated annealing. With temp0 = 0 it is plain hill climbing
+        (only better-or-equal changes are kept). `start` = (pos, vel) to continue from."""
+        if start is not None:
+            pos, vel = start
+            pos = np.clip(pos, -INSIDE, INSIDE)
+        else:
+            pos = self.rng.uniform(-0.3, 0.3, (self.N, 3))   # start near the centre
+            vel = self.velocity_for(pos)
+        state = np.hstack([pos, vel])
+        # where each satellite is at t0 and t2 (used by version 2)
+        at_t0, at_t2 = state @ self.R[0].T, state @ self.R[2].T
+        cur = self.score(state[:, :3], state[:, 3:])
+        best, best_state = cur, state.copy()
         self.history = [(0, best)]                      # (step, best score so far), for plots
         record_every = max(1, iters // 200)
-        start = time.time()
+        t_start = time.time()
         for it in range(iters):
-            temp = temp0 * (1 - it / iters) + 1e-9      # temperature falls to ~0
-            new_pos, new_vel = self.random_move(pos, vel)
-            new = self.score(new_pos, new_vel)
+            temp = temp0 * (1 - it / iters) + 1e-12     # temperature falls to ~0
+            if method == "steer":
+                i, a, b = self.move_steer(at_t0, at_t2)
+                new_state = state.copy()
+                new_state[i] = self.state_from(a, b)
+            else:
+                p, v = self.move_velocity(state[:, :3], state[:, 3:])
+                new_state = np.hstack([p, v])
+            new = self.score(new_state[:, :3], new_state[:, 3:])
             # Lower is better. Always accept better or equal; accept worse
             # with a probability that shrinks as the temperature falls.
             if new <= cur or self.rng.random() < np.exp((cur - new) / temp):
-                pos, vel, cur = new_pos, new_vel, new
+                state, cur = new_state, new
+                if method == "steer":                   # actual positions (after clipping)
+                    at_t0[i], at_t2[i] = state[i] @ self.R[0].T, state[i] @ self.R[2].T
                 if cur < best:
-                    best, best_pos, best_vel = cur, pos, vel
+                    best, best_state = cur, state.copy()
             if (it + 1) % record_every == 0:
                 self.history.append((it + 1, best))
             if verbose and (it + 1) % max(1, iters // 10) == 0:
                 print(f"  step {it + 1:>7}/{iters}   current {cur:.4f}   best {best:.4f}"
-                      f"   ({time.time() - start:.0f} s)")
-        return best_pos, best_vel
+                      f"   ({time.time() - t_start:.0f} s)", flush=True)
+        return best_state[:, :3], best_state[:, 3:]
 
     def to_x(self, pos, vel):
         """Pack into the official order [all dx, all dy, all dz, all dvx, all dvy, all dvz]."""
         return np.concatenate([pos.T.ravel(), vel.T.ravel()])
+
+    def from_x(self, x):
+        """Unpack the official order into (pos, vel), one row per satellite."""
+        table = self.P.decode(x)
+        return table[:, :3].copy(), table[:, 3:].copy()
+
+
+def saved_solution(name):
+    path = SOLUTIONS / f"{name}.json"
+    if not path.exists():
+        return None
+    return np.array(json.loads(path.read_text())[0]["decisionVector"])
 
 
 def main():
@@ -156,15 +223,21 @@ def main():
     parser.add_argument("--iters", type=int)
     parser.add_argument("--temp", type=float)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--warm", action="store_true", help="continue from the saved solution")
+    parser.add_argument("--method", choices=["steer", "velocity"], default="steer")
     args = parser.parse_args()
 
     name = SHORT_NAMES[args.problem]
     iters = args.iters or DEFAULTS[name][0]
-    temp = args.temp or DEFAULTS[name][1]
-    print(f"{name}: {iters} steps, temperature {temp}, seed {args.seed}")
+    temp = DEFAULTS[name][1] if args.temp is None else args.temp
+    print(f"{name}: method {args.method}, {iters} steps, temperature {temp}, seed {args.seed}"
+          + (", warm start" if args.warm else ""))
 
     solver = Solver(name, seed=args.seed)
-    pos, vel = solver.anneal(iters, temp)
+    start = None
+    if args.warm and saved_solution(name) is not None:
+        start = solver.from_x(saved_solution(name))
+    pos, vel = solver.anneal(iters, temp, method=args.method, start=start)
     x = solver.to_x(pos, vel)
 
     # Check with the official scoring logic (grail_eval.py)
@@ -173,20 +246,20 @@ def main():
     print(solver.P.fill_factors(x).round(4), "  <- rows t0,t1,t2; columns XY,XZ,YZ")
 
     # Save a submission file (only if it beats the file already saved)
-    out = Path(__file__).parent / "solutions" / f"{name}.json"
-    out.parent.mkdir(exist_ok=True)
-    if out.exists():
-        old = solver.P.fitness(json.loads(out.read_text())[0]["decisionVector"])[0]
+    old_x = saved_solution(name)
+    if old_x is not None:
+        old = solver.P.fitness(old_x)[0]
         if old <= official:
             print(f"kept the saved solution ({old:.4f} is at least as good)")
             return
+    SOLUTIONS.mkdir(exist_ok=True)
     submission = [{
         "decisionVector": x.tolist(),
         "problem": name,
         "challenge": "spoc-3-interferometric-mission",
     }]
-    out.write_text(json.dumps(submission))
-    print(f"saved to {out}")
+    (SOLUTIONS / f"{name}.json").write_text(json.dumps(submission))
+    print(f"saved to {SOLUTIONS / (name + '.json')}")
 
 
 if __name__ == "__main__":
