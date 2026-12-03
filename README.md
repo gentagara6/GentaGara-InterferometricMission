@@ -14,12 +14,13 @@ The score is the worst of the three snapshots. Lower fitness is better.
 | Instance | Satellites | Fitness | ESA leaderboard (2024) | Rank | Upper bound |
 |---|---|---|---|---|---|
 | tiny-observatory-in-dro | 5 | **−0.1429** | 1st: −0.143 | tied 1st | −0.1429 (optimal) |
-| large-observatory-in-dro | 40 | **−1.9173** | 1st: −1.923, 3rd: −1.920 | 4th | −2.79 (probably unreachable) |
+| large-observatory-in-dro | 40 | **−1.9280** | 1st: −1.923 | **1st** | −2.79 (probably unreachable) |
 | large-observatory-in-halo | 40 | **−1.6187** | 1st: −1.596 | **1st** | −2.79 (probably unreachable) |
 
 Version 1 of the method reached −1.42 (DRO) and −1.23 (halo). Version 2 (below) brought
 them to −1.898 and −1.578 in 8-minute runs, and an overnight multi-start search with
-`long_run.py` raised them to −1.9173 and −1.6187. Solutions are in `solutions/` in the
+`long_run.py` raised them to −1.9161 and −1.6187. After the fast arrow counter (point 5
+below) made each step about 7× cheaper, a few more hours took large DRO to −1.9280. Solutions are in `solutions/` in the
 competition's submission format, and they score the same under ESA's evaluation code
 (no satellite is within 0.001 of a square edge at t1 or t2, far more than the difference
 between the SciPy and heyoka physics).
