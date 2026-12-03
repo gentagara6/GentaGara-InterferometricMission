@@ -11,14 +11,15 @@ The score is the worst of the three snapshots. Lower fitness is better.
 
 ## Results
 
-| Instance | Satellites | Fitness | ESA leaderboard best (2024) | Upper bound |
-|---|---|---|---|---|
-| tiny-observatory-in-dro | 5 | **−0.1429** | −0.143 | −0.1429 (optimal) |
-| large-observatory-in-dro | 40 | **−1.898** | −1.923 | −2.79 (probably unreachable) |
-| large-observatory-in-halo | 40 | **−1.578** | −1.596 | −2.79 (probably unreachable) |
+| Instance | Satellites | Fitness | ESA leaderboard (2024) | Rank | Upper bound |
+|---|---|---|---|---|---|
+| tiny-observatory-in-dro | 5 | **−0.1429** | 1st: −0.143 | tied 1st | −0.1429 (optimal) |
+| large-observatory-in-dro | 40 | **−1.9161** | 1st: −1.923, 3rd: −1.920 | 4th | −2.79 (probably unreachable) |
+| large-observatory-in-halo | 40 | **−1.6187** | 1st: −1.596 | **1st** | −2.79 (probably unreachable) |
 
-Version 1 of the method reached −1.42 (DRO) and −1.23 (halo); version 2 (below) is what
-brought the scores close to the leaderboard. Solutions are in `solutions/` in the
+Version 1 of the method reached −1.42 (DRO) and −1.23 (halo). Version 2 (below) brought
+them to −1.898 and −1.578 in 8-minute runs, and an overnight multi-start search with
+`long_run.py` raised them to −1.9161 and −1.6187. Solutions are in `solutions/` in the
 competition's submission format, and they score the same under ESA's evaluation code
 (no satellite is within 0.001 of a square edge at t1 or t2, far more than the difference
 between the SciPy and heyoka physics).
@@ -50,6 +51,7 @@ between the SciPy and heyoka physics).
 | File | What it does |
 |---|---|
 | `solver.py` | The solver described above |
+| `long_run.py` | Multi-day search: several searches in parallel (reheats from the best + fresh restarts), saves every improvement, safe to stop any time; log in `results/long_run.log` |
 | `grail_eval.py` | Official ESA scoring logic, with SciPy instead of heyoka for the physics, plus comments |
 | `experiments.py` | Small experiments used to understand the problem |
 | `recipes.py` | Prints the STM "recipes" for y at t1 and t2 |
@@ -66,6 +68,12 @@ python solver.py tiny          # about 10 s
 python solver.py large-dro     # about 8 min
 python solver.py large-halo    # about 8 min
 python solver.py large-dro --warm --temp 0.001 --iters 200000   # continue from the saved solution
+```
+
+For a long search (hours or days; stop with Ctrl+C, run again to continue):
+
+```bash
+python long_run.py large-dro large-halo --workers 4
 ```
 
 Then, for the results page (open `results/grail_results.html` in a browser):
