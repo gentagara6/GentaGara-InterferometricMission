@@ -10,9 +10,9 @@ Run:
     python long_run.py large-dro --workers 6 --hours 10
 
 What each search does, round after round:
-  * most rounds (75%): "reheat" -- start from the best saved solution and anneal
+  * half of the rounds: "reheat" -- start from the best saved solution and anneal
     at a small random temperature, to shake the pattern loose from where it is stuck
-  * some rounds (25%): a completely fresh random start with a long, slow cooling,
+  * the other half: a completely fresh random start with a long, slow cooling,
     to explore other parts of the space
 Each round is checked with the official scoring logic before saving.
 The progress is written to results/long_run.log.
@@ -32,6 +32,11 @@ from solver import DEFAULTS, SHORT_NAMES, SOLUTIONS, Solver, saved_solution
 HERE = Path(__file__).parent
 LOG = HERE / "results" / "long_run.log"
 LOCK = SOLUTIONS / ".lock"
+# With the fast arrow counter (solver.ArrowCounter) a step is several times
+# cheaper, so the rounds can be longer: slower cooling explores more.
+FRESH_SHARE = 0.5          # share of rounds that start from scratch
+FRESH_STEPS = 5_000_000
+REHEAT_STEPS = 1_000_000
 
 
 def log(msg):
@@ -81,11 +86,11 @@ def worker(args):
     while time.time() < deadline:
         rnd += 1
         best_x = saved_solution(name)
-        if best_x is None or rng.random() < 0.25:
-            kind, iters, temp = "fresh", 1_000_000, DEFAULTS[name][1]
+        if best_x is None or rng.random() < FRESH_SHARE:
+            kind, iters, temp = "fresh", FRESH_STEPS, DEFAULTS[name][1]
             start = None
         else:
-            kind, iters = "reheat", 200_000
+            kind, iters = "reheat", REHEAT_STEPS
             temp = float(rng.uniform(0.0003, 0.002))
             start = solver.from_x(best_x)
         t = time.time()
