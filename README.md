@@ -11,11 +11,11 @@ The score is the worst of the three snapshots. Lower fitness is better.
 
 ## Results
 
-| Instance | Satellites | Fitness | ESA leaderboard (2024) | Rank | Upper bound |
-|---|---|---|---|---|---|
-| tiny-observatory-in-dro | 5 | **−0.1429** | 1st: −0.143 | tied 1st | −0.1429 (optimal) |
-| large-observatory-in-dro | 40 | **−1.9340** | 1st: −1.923 | **1st** | −2.79 (probably unreachable) |
-| large-observatory-in-halo | 40 | **−1.6508** | 1st: −1.596 | **1st** | −2.79 (probably unreachable) |
+| Instance                  | Satellites | Fitness            | ESA leaderboard (2024) | Rank          | Upper bound                   |
+| ------------------------- | ---------- | ------------------ | ---------------------- | ------------- | ----------------------------- |
+| tiny-observatory-in-dro   | 5          | **−0.1429** | 1st: −0.143           | tied 1st      | −0.1429 (optimal)            |
+| large-observatory-in-dro  | 40         | **−1.9340** | 1st: −1.923           | **1st** | −2.79 (probably unreachable) |
+| large-observatory-in-halo | 40         | **−1.6508** | 1st: −1.596           | **1st** | −2.79 (probably unreachable) |
 
 Version 1 of the method reached −1.42 (DRO) and −1.23 (halo). Version 2 (below) brought
 them to −1.898 and −1.578 in 8-minute runs, and an overnight multi-start search with
@@ -60,18 +60,18 @@ between the SciPy and heyoka physics).
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `solver.py` | The solver described above |
-| `long_run.py` | Multi-day search: several searches in parallel (reheats from the best + fresh restarts), saves every improvement, safe to stop any time; log in `results/long_run.log` |
-| `grail_eval.py` | Official ESA scoring logic, with SciPy instead of heyoka for the physics, plus comments |
-| `experiments.py` | Small experiments used to understand the problem |
-| `recipes.py` | Prints the STM "recipes" for y at t1 and t2 |
-| `grail_study_guide.html` | Visual study notes, including how `solver.py` and `long_run.py` work |
-| `solutions/*.json` | Best solutions found |
-| `compare.py` | Compares 5 algorithms (random, random + calculated velocities, annealing version 1, hill climbing and annealing version 2) on the same evaluation budget → `results/comparison.json` |
+| File                                        | What it does                                                                                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `solver.py`                               | The solver described above                                                                                                                                                                                   |
+| `long_run.py`                             | Multi-day search: several searches in parallel (reheats from the best + fresh restarts), saves every improvement, safe to stop any time; log in `results/long_run.log`                                     |
+| `grail_eval.py`                           | Official ESA scoring logic, with SciPy instead of heyoka for the physics, plus comments                                                                                                                      |
+| `experiments.py`                          | Small experiments used to understand the problem                                                                                                                                                             |
+| `recipes.py`                              | Prints the STM "recipes" for y at t1 and t2                                                                                                                                                                  |
+| `grail_study_guide.html`                  | Visual study notes, including how `solver.py` and `long_run.py` work                                                                                                                                     |
+| `solutions/*.json`                        | Best solutions found                                                                                                                                                                                         |
+| `compare.py`                              | Compares 5 algorithms (random, random + calculated velocities, annealing version 1, hill climbing and annealing version 2) on the same evaluation budget → `results/comparison.json`                      |
 | `visualize.py`, `results_template.html` | Builds `results/grail_results.html`: animation of each solution, its scored shadows and baselines, the algorithm comparison, the long search's progress and the scorer speed-up, and the orbit eigenvalues |
-| `results/long_run_progress.json` | Best score over time from the long search, extracted from `results/long_run.log` (the log itself is not in git) |
+| `results/long_run_progress.json`          | Best score over time from the long search, extracted from `results/long_run.log` (the log itself is not in git)                                                                                            |
 
 ## Run
 
@@ -106,3 +106,11 @@ A new solution file is only written when it beats the saved one.
   official code (tested on 6,000 random solutions).
 - The website formula says "max" over the three times, but the official code uses "min":
   the worst snapshot sets the score.
+
+## Use of AI
+
+This project was developed with help from Claude (Anthropic).
+It was used as a tutor, to explain the problem and check my answers to study questions
+(see `grail_study_guide.html`), and as a coding assistant for the solver, the long search,
+the fast scorer and the results page. The experiments, decisions and checks against the
+official ESA evaluation code were done together.
