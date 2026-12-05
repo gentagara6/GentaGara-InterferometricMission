@@ -78,8 +78,8 @@ between the SciPy and heyoka physics).
 ```bash
 pip install -r requirements.txt
 python solver.py tiny          # about 10 s
-python solver.py large-dro     # about 8 min
-python solver.py large-halo    # about 8 min
+python solver.py large-dro     # about 2 min
+python solver.py large-halo    # about 2 min
 python solver.py large-dro --warm --temp 0.001 --iters 200000   # continue from the saved solution
 ```
 
