@@ -20,7 +20,7 @@ The score is the worst of the three snapshots. Lower fitness is better.
 Version 1 of the method reached −1.42 (DRO) and −1.23 (halo). Version 2 (below) brought
 them to −1.898 and −1.578 in 8-minute runs, and an overnight multi-start search with
 `long_run.py` raised them to −1.9161 and −1.6187. After the fast arrow counter (point 5
-below) made each step about 7× cheaper, a few more hours took large DRO to −1.9280, and an overnight run to −1.9340; a day-long run with the fast counter took large halo to −1.6437, and a second night to −1.6508. Solutions are in `solutions/` in the
+below) made each step about 6× cheaper, a few more hours took large DRO to −1.9280, and an overnight run to −1.9340; a day-long run with the fast counter took large halo to −1.6437, and a second night to −1.6508. Solutions are in `solutions/` in the
 competition's submission format, and they score the same under ESA's evaluation code
 (no satellite is within 0.001 of a square edge at t1 or t2, far more than the difference
 between the SciPy and heyoka physics).
@@ -47,8 +47,10 @@ between the SciPy and heyoka physics).
    with the 2D autocorrelation. Better still, a move changes only one satellite, so only its
    2(N−1) arrows change: `ArrowCounter` keeps a count of how many pairs make each possible
    arrow and updates just those, O(N) work per move instead of O(N²). It gives exactly the
-   same scores (checked on thousands of random moves) and makes each step several times
-   faster, so the long search can cool much more slowly. The final answer is always
+   same scores (checked on thousands of random moves). One score is about 9× faster; a
+   whole search step (which also builds the move and solves the start numbers) about 4×
+   on an idle CPU and 6× in the 4-worker long run, so the long search can cool much more
+   slowly. The final answer is always
    re-checked with the official scoring logic.
 6. **Tried and rejected: targeted moves** (`--method targeted`). Half of the moves pick a
    satellite that causes many duplicate arrows instead of a random one. On large DRO it was
@@ -65,10 +67,11 @@ between the SciPy and heyoka physics).
 | `grail_eval.py` | Official ESA scoring logic, with SciPy instead of heyoka for the physics, plus comments |
 | `experiments.py` | Small experiments used to understand the problem |
 | `recipes.py` | Prints the STM "recipes" for y at t1 and t2 |
-| `grail_study_guide.html` | Visual study notes |
+| `grail_study_guide.html` | Visual study notes, including how `solver.py` and `long_run.py` work |
 | `solutions/*.json` | Best solutions found |
 | `compare.py` | Compares 5 algorithms (random, random + calculated velocities, annealing version 1, hill climbing and annealing version 2) on the same evaluation budget → `results/comparison.json` |
-| `visualize.py`, `results_template.html` | Builds `results/grail_results.html`: animation of each solution, its scored shadows and baselines, the algorithm comparison, and the orbit eigenvalues |
+| `visualize.py`, `results_template.html` | Builds `results/grail_results.html`: animation of each solution, its scored shadows and baselines, the algorithm comparison, the long search's progress and the scorer speed-up, and the orbit eigenvalues |
+| `results/long_run_progress.json` | Best score over time from the long search, extracted from `results/long_run.log` (the log itself is not in git) |
 
 ## Run
 

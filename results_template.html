@@ -158,6 +158,18 @@ td.best { font-weight: 600; }
 .tip .row span:first-child { display: inline-flex; align-items: center; gap: 6px; }
 .tip i { width: 10px; height: 3px; display: inline-block; border-radius: 2px; }
 .bg1 { background: var(--s1); } .bg2 { background: var(--s2); } .bg3 { background: var(--s3); } .bg4 { background: var(--s4); } .bg5 { background: var(--s5); }
+.band-slow { fill: var(--grid); }
+.band-fast { fill: var(--accent-soft); }
+.step-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.ref-good { stroke: var(--good); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.ref-warn { stroke: var(--warn); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.t-good { fill: var(--good); font-family: var(--font-mono); font-size: 11px; }
+.t-warn { fill: var(--warn); font-family: var(--font-mono); font-size: 11px; }
+.bars { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.bars .bar { height: 14px; border-radius: 3px; background: var(--accent); }
+.bars .bar.slow { background: var(--faint); }
+.bars .grp { grid-column: 1 / -1; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.swatch { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
 .findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 @media (max-width: 760px) { .findings { grid-template-columns: 1fr; } }
 .findings div { display: flex; flex-direction: column; gap: 4px; }
@@ -183,7 +195,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     <div class="box"><b>Random start</b><span>40 satellites near the mothership</span></div>
     <div class="box key"><b>Change one satellite</b><span>move its square at t0, at t2, or both</span></div>
     <div class="box key"><b>Solve its 6 start numbers</b><span>one 6 × 6 linear system: exact, no guessing</span></div>
-    <div class="box key"><b>Score it</b><span>count distinct arrows directly, 0.9 ms instead of 2.0 ms</span></div>
+    <div class="box key"><b>Score it</b><span>update only the moved satellite's arrows (ArrowCounter): O(N), not O(N²)</span></div>
     <div class="box key"><b>Keep or undo</b><span>simulated annealing: worse moves sometimes kept, less as it cools</span></div>
     <div class="box"><b>Official check</b><span>re-scored with the ESA logic, saved if better</span></div>
   </div>
@@ -252,7 +264,30 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
     <div><b>Calculated velocities matter most</b><span class="muted">Random velocities make nearly every satellite drift off the grid, so pure random search stays near 0. Calculating the velocities from the positions turns random guesses into usable solutions; on the tiny instance that alone finds the optimum.</span></div>
     <div><b>Steering two snapshots beats one</b><span class="muted">Version 1 only chooses the t0 pattern and hopes the compromise velocity keeps it at t1 and t2. Version 2 chooses the squares at t0 and t2 directly, so the search controls two of the three scored snapshots. Same search, same budget, much better patterns.</span></div>
     <div><b>The temperature helps in version 2</b><span class="muted">With version 1, hill climbing and annealing ended about equal. With version 2, annealing is ahead on both large instances (large DRO −1.78 vs −1.69, large halo −1.40 vs −1.32 on average): accepting a few worse moves early pays off when every move can reshape two snapshots.</span></div>
-    <div><b>Long runs close the gap to the leaderboard</b><span class="muted">300,000 steps plus a cooler 200,000-step continuation reached −1.898 on large DRO (leaderboard best −1.923) and −1.578 on large halo (leaderboard best −1.596).</span></div>
+    <div><b>Long runs close the gap to the leaderboard</b><span class="muted">300,000 steps plus a cooler 200,000-step continuation reached −1.898 on large DRO and −1.578 on large halo. The multi-day search below took both past the leaderboard's 1st place.</span></div>
+  </div>
+</section>
+
+<section id="longrun">
+  <div class="eyebrow">Long search</div>
+  <h2>From 4th to 1st: a multi-day search and a faster scorer</h2>
+  <p class="muted"><code>long_run.py</code> runs 4 searches at once, round after round: <b>reheat</b> rounds restart annealing from the best saved solution at a small random temperature, <b>fresh</b> rounds start from scratch. Every improvement is checked with the official scoring and saved at once. The step lines show the best saved score; the shaded bands show when the instance was actually being searched (gaps = laptop asleep or search stopped).</p>
+  <div class="tabs" role="tablist" id="progTabs"></div>
+  <div class="card">
+    <div class="legend" id="progLegend"></div>
+    <svg id="progChart" viewBox="0 0 760 330" role="img" aria-label="Best saved fitness over the hours of the long search"></svg>
+    <p class="note" id="progNote"></p>
+  </div>
+  <div class="card">
+    <h3>Why the faster scorer mattered</h3>
+    <div id="speedBars"></div>
+    <p class="note">A move changes one satellite, so only the 2(N−1) = 78 arrows that start or end at it change. <code>ArrowCounter</code> keeps, for every snapshot and plane, a table of how many satellite pairs make each possible arrow; the number of distinct arrows is the number of entries above zero. A move subtracts the satellite's old arrows and adds its new ones. Same scores as the full recount (checked on thousands of random moves and against the official fitness), much less work.</p>
+  </div>
+  <div class="findings">
+    <div><b>More speed, slower cooling</b><span class="muted">With each step about 6× cheaper, rounds became 5× longer (reheat 1M steps, fresh 5M steps) in about the same time. Slower cooling settles into deeper valleys: large DRO had been stuck at −1.9161 for 11 hours with the old scorer, then reached −1.9340.</span></div>
+    <div><b>The halo was never searched with the fast scorer before</b><span class="muted">It had been stuck at −1.6187 since the first night. One day and a night of fast search took it to −1.6508, ahead of the leaderboard's 1st place by 0.055.</span></div>
+    <div><b>Tried and rejected: targeted moves</b><span class="muted">Picking the satellite that causes the most duplicate arrows, instead of a random one, scored worse from scratch (−1.72 vs −1.79) and equal from the best. The waste is spread almost evenly over all 40 satellites (most blamed 125, average 99), so aiming barely helps and the search loses variety.</span></div>
+    <div><b>Diminishing returns</b><span class="muted">Each improvement took longer to find: the last DRO gain came after 7 quiet hours, the last halo gain after 11. That is the point where more running stops being worth it.</span></div>
   </div>
 </section>
 
@@ -267,7 +302,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction:
 </section>
 
 <footer>
-  <span>Reproduce: <code>python solver.py tiny</code> · <code>python compare.py</code> · <code>python visualize.py</code></span>
+  <span>Reproduce: <code>python solver.py tiny</code> · <code>python long_run.py large-dro</code> · <code>python compare.py</code> · <code>python visualize.py</code></span>
   <span>Physics by SciPy (DOP853, tolerance 1e-13) instead of heyoka; scores match the official ESA code. Every solution on this page is re-scored with the official logic.</span>
 </footer>
 </div>
@@ -585,6 +620,97 @@ const DATA = __GRAIL_DATA__;
     });
     document.getElementById("compTable").innerHTML = h + "</tbody>";
   }
+
+  // ---------------- long search ----------------
+  (function () {
+    const P = DATA.progress, S = DATA.speed;
+    if (!P) { document.getElementById("longrun").innerHTML += '<p class="note">Run <code>long_run.py</code> to add this chart.</p>'; return; }
+    const ids = Object.keys(P.instances);
+    let cur = ids[0];
+    const tabs = document.getElementById("progTabs");
+    ids.forEach(id => {
+      const b = document.createElement("button");
+      b.type = "button"; b.role = "tab"; b.textContent = P.instances[id].label;
+      b.setAttribute("aria-selected", id === cur);
+      b.addEventListener("click", () => { cur = id; tabs.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); draw(); });
+      tabs.appendChild(b);
+    });
+    document.getElementById("progLegend").innerHTML =
+      '<span><i class="bg1"></i>best saved fitness</span>' +
+      '<span><span class="swatch" style="background:var(--grid)"></span>searching, old scorer</span>' +
+      '<span><span class="swatch" style="background:var(--accent-soft)"></span>searching, fast ArrowCounter</span>';
+    const svg = document.getElementById("progChart"), Wc = 760, Hc = 330, m = { l: 58, r: 150, t: 16, b: 46 };
+    const start = new Date(P.start.replace(" ", "T"));
+    function draw() {
+      clear(svg);
+      const d = P.instances[cur];
+      const xmax = Math.ceil(d.end / 6) * 6;
+      const vals = d.points.map(p => p[1]).concat([d.leader, d.third]);
+      let ylo = Math.min(...vals), yhi = Math.max(...vals);
+      const pad = (yhi - ylo) * 0.08; ylo -= pad; yhi += pad;
+      const X = h => m.l + h / xmax * (Wc - m.l - m.r);
+      const Y = v => m.t + (v - yhi) / (ylo - yhi) * (Hc - m.t - m.b);   // higher (less negative) at top
+      d.periods.forEach(([a, b, fast]) => el("rect", { x: X(a), y: m.t, width: Math.max(1, X(b) - X(a)), height: Hc - m.t - m.b, class: fast ? "band-fast" : "band-slow" }, svg));
+      const step = (yhi - ylo) > 0.2 ? 0.05 : 0.01;
+      for (let v = Math.ceil(ylo / step) * step; v <= yhi + 1e-9; v += step) {
+        el("line", { class: "gridline", x1: m.l, x2: Wc - m.r, y1: Y(v), y2: Y(v) }, svg);
+        el("text", { class: "t-axis", x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, svg, fmt(v, 2));
+      }
+      el("line", { class: "ax", x1: m.l, x2: Wc - m.r, y1: Hc - m.b, y2: Hc - m.b }, svg);
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      for (let h = 0; h <= xmax; h += 6) {
+        const t = new Date(start.getTime() + h * 3600e3);
+        el("text", { class: "t-axis", x: X(h), y: Hc - m.b + 16, "text-anchor": "middle" }, svg, `${h} h`);
+        if (t.getHours() < 6) el("text", { class: "t-axis", x: X(h), y: Hc - m.b + 30, "text-anchor": "middle" }, svg, `${days[t.getDay()]} ${t.getDate()}`);
+      }
+      el("text", { class: "t-axis", x: (m.l + Wc - m.r) / 2, y: Hc - 2, "text-anchor": "middle" }, svg, `hours since ${P.start}`);
+      el("text", { class: "t-axis", x: 4, y: 10 }, svg, "best fitness (lower is better)");
+      [[d.leader, "ref-good", "t-good", "1st place"], [d.third, "ref-warn", "t-warn", "3rd place"]].forEach(([v, lc, tc, txt]) => {
+        el("line", { class: lc, x1: m.l, x2: Wc - m.r, y1: Y(v), y2: Y(v) }, svg);
+        el("text", { class: tc, x: Wc - m.r + 6, y: Y(v) + 4 }, svg, `${txt} ${fmt(v, 3)}`);
+      });
+      let path = "", prev = null;
+      d.points.forEach(([h, v], i) => { path += i ? `L${X(h).toFixed(1)},${Y(prev).toFixed(1)}L${X(h).toFixed(1)},${Y(v).toFixed(1)}` : `M${X(h).toFixed(1)},${Y(v).toFixed(1)}`; prev = v; });
+      path += `L${X(d.end).toFixed(1)},${Y(prev).toFixed(1)}`;
+      el("path", { d: path, class: "step-line" }, svg);
+      d.points.forEach(([h, v]) => {
+        const c = el("circle", { cx: X(h), cy: Y(v), r: 3.5, class: "f1 ring" }, svg);
+        const t = new Date(start.getTime() + h * 3600e3);
+        el("title", {}, c, `${fmt(v)} · ${days[t.getDay()]} ${t.getDate()} Dec ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`);
+      });
+      const last = d.points[d.points.length - 1][1];
+      el("text", { class: "t-label", x: Wc - m.r + 6, y: Y(last) + 4, style: "font-weight:600" }, svg, `ours ${fmt(last, 4)}`);
+      const fx = X(P.fastFrom);
+      el("line", { class: "cross", x1: fx, x2: fx, y1: m.t, y2: Hc - m.b }, svg);
+      el("text", { class: "t-axis", x: fx + 4, y: m.t + 12 }, svg, "fast scorer from here");
+      const ms = d.msPerStep;
+      document.getElementById("progNote").textContent =
+        `${d.rounds} rounds in total. Start ${fmt(d.points[0][1], 4)}, now ${fmt(last, 4)}. ` +
+        (ms.slow && ms.fast ? `Median time per step with 4 searches on a 2-core laptop: ${ms.slow.toFixed(2)} ms with the old scorer, ${ms.fast.toFixed(2)} ms with ArrowCounter (${(ms.slow / ms.fast).toFixed(1)}× faster).` : "");
+    }
+    draw();
+    // speed bars
+    const rows = [];
+    rows.push(["One score, one CPU idle", null]);
+    rows.push(["Recount all arrows", S.recountMs, true]);
+    rows.push(["ArrowCounter", S.counterMs, false]);
+    const dro = P.instances["large-observatory-in-dro"].msPerStep;
+    if (dro.slow && dro.fast) {
+      rows.push(["One search step in the long run (4 searches, large DRO)", null]);
+      rows.push(["Old scorer", dro.slow, true]);
+      rows.push(["ArrowCounter", dro.fast, false]);
+    }
+    let html = '<div class="bars">', top = 0;
+    rows.forEach(r => { if (r[1] != null) top = Math.max(top, r[1]); });
+    let group = [];
+    rows.forEach(r => {
+      if (r[1] == null) { html += `<div class="grp">${r[0]}</div>`; return; }
+      html += `<span>${r[0]}</span><div><div class="bar ${r[2] ? "slow" : ""}" style="width:${(r[1] / top * 100).toFixed(1)}%"></div></div><span class="mono">${r[1].toFixed(2)} ms</span>`;
+    });
+    html += "</div>";
+    html += `<p class="note">Score alone: ${(S.recountMs / S.counterMs).toFixed(1)}× faster. A whole search step also builds the move and solves the 6 start numbers, so it gains less; in the long run each step was about ${dro.slow && dro.fast ? (dro.slow / dro.fast).toFixed(0) : "6"}× faster.</p>`;
+    document.getElementById("speedBars").innerHTML = html;
+  })();
 
   // ---------------- eigenvalues ----------------
   (function () {

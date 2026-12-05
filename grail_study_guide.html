@@ -75,6 +75,7 @@ th { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.06em; 
 .step .num { font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--accent); width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--accent); display: grid; place-items: center; }
 .step .body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .steps { display: flex; flex-direction: column; gap: 36px; }
+.step ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 figure svg { width: 100%; height: auto; display: block; }
 figcaption { font-size: 0.88rem; color: var(--muted); }
@@ -181,7 +182,7 @@ textarea { width: 100%; min-height: 90px; font: inherit; font-size: 0.95rem; pad
     <a href="#playground">Arrow playground</a>
     <a href="#progress">Your progress</a>
     <a href="#questions">Questions for you</a>
-    <a href="#solver">How solver.py works</a>
+    <a href="#solver">How the code works</a>
     <a href="#roadmap">Lesson roadmap</a>
   </nav>
   <div class="tablewrap">
@@ -574,68 +575,112 @@ textarea { width: 100%; min-height: 90px; font: inherit; font-size: 0.95rem; pad
 <!-- ============================ SOLVER ============================ -->
 <section id="solver">
   <div class="eyebrow">Part 5</div>
-  <h2>How solver.py works</h2>
-  <p>The solver is your study answers turned into code. Every part exists because of something you found: brute force is impossible (Q2), satellites drift unless pushed (Q3, Q5), and the 3 velocities can be calculated from the 3 positions (Q4).</p>
+  <h2>How solver.py and long_run.py work</h2>
+  <p>The solver is your study answers turned into code. Every part exists because of something you found: brute force is impossible (Q2), satellites drift unless pushed (Q3, Q5), and the start state can be calculated from where the satellite should be (Q4). It went through four stages; all of them are still in the code.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Stage</th><th>What changed</th><th>Large DRO</th><th>Large halo</th></tr></thead>
+    <tbody>
+      <tr><td>Version 1 (<code>--method velocity</code>)</td><td>search start positions, velocity by least squares</td><td class="mono">−1.42</td><td class="mono">−1.23</td></tr>
+      <tr><td>Version 2 (<code>--method steer</code>, default)</td><td>search the squares at t0 and t2, solve the 6 start numbers exactly</td><td class="mono">−1.898</td><td class="mono">−1.578</td></tr>
+      <tr><td>+ <code>long_run.py</code>, old scorer</td><td>4 searches for days: reheats from the best + fresh restarts</td><td class="mono">−1.916</td><td class="mono">−1.619</td></tr>
+      <tr><td>+ <code>ArrowCounter</code></td><td>score a move in O(N) instead of O(N²): about 6× more steps per hour</td><td class="mono"><strong>−1.934</strong></td><td class="mono"><strong>−1.651</strong></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">ESA leaderboard 1st place: −1.923 (DRO) and −1.596 (halo). Tiny: −0.1429 with every version, which is the proven maximum.</p>
+
   <figure>
     <div class="flow">
-      <div class="box">random start<br><span class="muted">positions near centre</span></div>
+      <div class="box">random start<br><span class="muted">or the saved best</span></div>
       <div class="arr">→</div>
-      <div class="box strong">change one satellite<br><span class="muted">random_move</span></div>
+      <div class="box strong">change one satellite<br><span class="muted">move_steer</span></div>
       <div class="arr">→</div>
-      <div class="box strong">score it<br><span class="muted">score</span></div>
+      <div class="box strong">solve its 6 numbers<br><span class="muted">state_from</span></div>
+      <div class="arr">→</div>
+      <div class="box strong">score the move<br><span class="muted">ArrowCounter</span></div>
       <div class="arr">→</div>
       <div class="box strong">keep or undo?<br><span class="muted">anneal</span></div>
-      <div class="arr">↺ 100,000×</div>
+      <div class="arr">↺ millions ×</div>
       <div class="arr">→</div>
-      <div class="box">check with official code<br><span class="muted">save to solutions/</span></div>
+      <div class="box">official check<br><span class="muted">save if better</span></div>
     </div>
-    <figcaption>The main loop. The velocity is recalculated inside "change one satellite" whenever its position changes.</figcaption>
+    <figcaption>The main loop of version 2. In version 1, "change one satellite" moves its start position and recalculates its velocity with V instead.</figcaption>
   </figure>
 
   <div class="steps">
     <div class="step"><div class="num">A</div><div class="body">
-      <h3><code>__init__</code>: the recipes and the velocity matrix V</h3>
-      <p><strong>What:</strong> keeps only the position rows of the 3 STMs, divides t1 and t2 by 1.23, and builds a 3×3 matrix <span class="mono">V</span> so that <span class="mono">velocity = V × position</span>.</p>
-      <p><strong>Algorithm:</strong> linear least squares. The equations "stay in the same square at t1 and t2" are 6 equations for 3 unknowns, so they're solved as a best compromise with the pseudo-inverse <code>np.linalg.pinv</code>.</p>
-      <p><strong>Why this way:</strong> V is computed once. After that, finding a velocity is one tiny matrix multiplication instead of a search.</p>
-      <div class="formula">V = pinv(A) × (I − B)     →     dvy ≈ 2.61 × dx   (your Q5 rule, row 2 of V)</div>
+      <h3><code>__init__</code>: the recipes, V and the steering matrix</h3>
+      <p><strong>What:</strong> keeps only the position rows of the 3 STMs as <span class="mono">R</span> and divides t1 and t2 by 1.23 once (linearity: the same as dividing every position later). Then it builds two matrices, each computed only once:</p>
+      <ul>
+        <li><strong>V (version 1)</strong>: "stay in the same square at t1 and t2" is 6 equations for 3 velocity unknowns, so it is solved as a least-squares compromise with <code>np.linalg.pinv</code>.</li>
+        <li><strong>steer_matrix (version 2)</strong>: stack the t0 rows and the t2 rows: <span class="mono">[R₀; R₂]</span> is 6 × 6, square and invertible. Positions at t0 and t2 = that matrix × the 6 start numbers, so the start numbers = its <strong>inverse</strong> × positions. No compromise: exact.</li>
+      </ul>
+      <div class="formula">V = pinv(A) × (I − B)          state = inv([R₀; R₂]) × [p₀; p₂]</div>
+      <p><strong>Why version 2 is better:</strong> version 1 chooses only the t0 pattern and hopes the compromise velocity keeps it. Version 2 chooses two of the three scored snapshots directly; only t1 follows from the physics.</p>
     </div></div>
 
     <div class="step"><div class="num">B</div><div class="body">
-      <h3><code>velocity_for</code>: apply V and respect the bounds</h3>
-      <p><strong>What:</strong> <span class="mono">clip(p @ V.T, −10, 10)</span>.</p>
-      <p><strong>Why:</strong> the competition only allows velocities in [−10, 10]. Clipping keeps every solution valid, even if the compromise asks for more.</p>
+      <h3><code>state_from</code> and <code>velocity_for</code>: respect the bounds</h3>
+      <p><strong>What:</strong> apply the matrix, then clip positions to ±0.9999 and velocities to ±10.</p>
+      <p><strong>Why 0.9999 and not 1:</strong> a start position of exactly −1.0 counts as off the grid at t0 (the rule is <em>strictly</em> inside), so a satellite there is wasted. Clipping can move a satellite away from the square the search asked for; the code then stores where it really is.</p>
     </div></div>
 
     <div class="step"><div class="num">C</div><div class="body">
-      <h3><code>score</code>: the fitness, counted directly</h3>
-      <p><strong>What:</strong> the same 8 steps as Part 1 (positions, drop off-grid, snap, shadows, distinct arrows, worst time), but the arrows are counted by taking all pairwise differences of occupied squares and counting the unique ones, instead of a 2D autocorrelation.</p>
-      <p><strong>Why:</strong> speed. It gives the same number as the official code (checked) in about <strong>0.9 ms</strong> instead of <strong>2.0 ms</strong> for 40 satellites, so twice as many search steps fit in the same time. The cost is O(N²) arrows per plane: 1,600 for N = 40.</p>
-    </div></div>
-
-    <div class="step"><div class="num">D</div><div class="body">
-      <h3><code>random_move</code>: three kinds of small change</h3>
+      <h3><code>move_steer</code>: six kinds of small change</h3>
       <div class="tablewrap"><table>
         <thead><tr><th>Move</th><th>How often</th><th>What it does</th><th>Why</th></tr></thead>
         <tbody>
-          <tr><td>nudge</td><td>50%</td><td>move one satellite a little, recalculate its velocity</td><td>fine search near a good pattern</td></tr>
-          <tr><td>jump</td><td>20%</td><td>put one satellite anywhere, recalculate its velocity</td><td>escape: try a totally different square</td></tr>
-          <tr><td>fine-tune</td><td>30%</td><td>keep position, adjust velocity a little</td><td>the compromise velocity isn't always best; this lets the search improve it</td></tr>
+          <tr><td>nudge t0</td><td>25%</td><td>move its t0 position about one square</td><td>polish the t0 pattern</td></tr>
+          <tr><td>nudge t2</td><td>25%</td><td>move its t2 position about one square</td><td>polish the t2 pattern</td></tr>
+          <tr><td>jump t0</td><td>10%</td><td>put it anywhere at t0</td><td>escape to a far square in one step</td></tr>
+          <tr><td>jump t2</td><td>10%</td><td>put it anywhere at t2</td><td>same, for t2</td></tr>
+          <tr><td>shift both</td><td>15%</td><td>move t0 and t2 the same way</td><td>keep its relation between the two snapshots</td></tr>
+          <tr><td>one axis, both times</td><td>15%</td><td>nudge x, y or z at t0 and t2</td><td>fix one shadow plane without disturbing the others much</td></tr>
         </tbody>
       </table></div>
-      <p><strong>Why one satellite at a time:</strong> small changes keep most of a good pattern intact, so the score changes a little instead of jumping randomly.</p>
+      <p>Step sizes are measured in squares (2 / g), so the same moves work for the 11 × 11 and the 21 × 21 grid.</p>
+    </div></div>
+
+    <div class="step"><div class="num">D</div><div class="body">
+      <h3><code>score</code> and <code>ArrowCounter</code>: counting arrows fast</h3>
+      <p><strong><code>score</code></strong> does the 8 steps of Part 1 directly: all pairwise differences of occupied squares, count the unique ones. That is O(N²) arrows per plane (1,600 for N = 40), done again after every move.</p>
+      <p><strong><code>ArrowCounter</code></strong> uses one observation: a move changes <em>one</em> satellite, so only its 2(N − 1) = 78 arrows change. It keeps, for each of the 9 (snapshot, plane) pairs, a table of how many satellite pairs make each possible arrow (41 × 41 entries). The number of distinct arrows is the number of entries above zero.</p>
+      <ul>
+        <li><code>try_move(i, new)</code>: subtract satellite i's old arrows, add its new ones, count the entries above zero. Nothing is changed yet.</li>
+        <li><code>accept()</code>: keep that result if annealing says yes.</li>
+        <li>The zero arrow (a satellite minus itself) always exists, so its entry starts at 1 and never reaches 0.</li>
+      </ul>
+      <div class="formula">work per move:  O(N²) → O(N)          one score: about 1.4 ms → 0.15 ms</div>
+      <p><strong>Is it correct?</strong> It gave exactly the same score as <code>score</code> on 4,500 random moves on all three instances, and the same as the official fitness. The search path is identical too (same seed → same result); it is only faster.</p>
     </div></div>
 
     <div class="step"><div class="num">E</div><div class="body">
       <h3><code>anneal</code>: simulated annealing</h3>
-      <p><strong>Algorithm:</strong> a local search (a "hiker in fog"). Better or equal moves are always kept. Worse moves are kept with probability <span class="mono">exp((cur − new) / temp)</span>, and the temperature falls linearly to 0, so the search explores early and settles late.</p>
-      <p><strong>What we measured:</strong> on large DRO, no temperature gave −1.39 and −1.42, and temperature 0.01 gave −1.40 and −1.46: about the same. Accepting equal moves (<span class="mono">&lt;=</span>) already lets the search wander across flat areas.</p>
+      <p><strong>Algorithm:</strong> a local search. Better or equal moves are always kept; worse moves are kept with probability <span class="mono">exp((cur − new) / temp)</span>, and the temperature falls linearly to 0, so the search explores early and settles late. With temperature 0 it is hill climbing.</p>
+      <p><strong>What we measured</strong> (20,000 evaluations, 3 seeds): with version 2, annealing beat hill climbing on both large instances (DRO −1.78 vs −1.69, halo −1.40 vs −1.32). With version 1 they were about equal.</p>
     </div></div>
 
     <div class="step"><div class="num">F</div><div class="body">
       <h3><code>main</code>: check, compare, save</h3>
-      <p><strong>What:</strong> reads the command line, runs the search, re-scores the result with the <strong>official</strong> logic, and saves it only if it beats the saved file.</p>
-      <p><strong>Why:</strong> the fast score is an independent re-implementation, so it's checked against the official code every time. And never overwriting a better file means you can run many seeds safely.</p>
+      <p><strong>What:</strong> reads the command line, runs the search, re-scores the result with the <strong>official</strong> logic, and saves it only if it beats the saved file. <code>--warm</code> starts from the saved solution instead of a random one.</p>
+      <p><strong>Why:</strong> the fast scorers are re-implementations, so the official code always has the last word, and a worse run can never overwrite a better file.</p>
+    </div></div>
+
+    <div class="step"><div class="num">G</div><div class="body">
+      <h3><code>long_run.py</code>: searching for days</h3>
+      <p><strong>What:</strong> 4 searches run at once (one per CPU thread), round after round, until you press Ctrl+C:</p>
+      <ul>
+        <li><strong>reheat</strong> (half the rounds, 1M steps): start from the best saved solution at a small random temperature (0.0003 to 0.002). This shakes the pattern loose from a local optimum without destroying it.</li>
+        <li><strong>fresh</strong> (the other half, 5M steps): start from scratch with slow cooling, to find a different valley.</li>
+      </ul>
+      <p><strong>Saving safely:</strong> each improvement is checked with the official fitness and written straight away. A lock file stops two searches writing at once, and the file is written to a temporary name and then renamed, so it is never half-written. Stopping at any moment loses at most the current round.</p>
+      <p><strong>What we learned running it:</strong> sleep pauses the search (keep the charger in). With the old scorer DRO stalled at −1.9161 for 11 hours; with ArrowCounter's longer rounds it reached −1.9340. Halo went from −1.6187 to −1.6508. Each new gain took longer: diminishing returns.</p>
+    </div></div>
+
+    <div class="step"><div class="num">H</div><div class="body">
+      <h3>Tried and rejected: targeted moves (<code>--method targeted</code>)</h3>
+      <p><strong>Idea:</strong> <code>blame</code> counts, for each satellite, how many duplicate arrows it is part of in the worst snapshot. Half of the moves then pick a satellite with a high blame instead of a random one.</p>
+      <p><strong>Result:</strong> worse from scratch (−1.72 vs −1.79 on large DRO) and equal from the saved best. <strong>Why:</strong> the waste is spread almost evenly (most blamed satellite 125, average 99), so aiming barely helps, and moving the same few satellites makes the search less varied. A second idea, "kick" (throw 3 or 6 satellites to random places, then search again), did not get back to the best in 25,000 steps either.</p>
     </div></div>
   </div>
 </section>
@@ -660,6 +705,10 @@ textarea { width: 100%; min-height: 90px; font: inherit; font-size: 0.95rem; pad
       <tr><td>4</td><td><code>random_move</code> and <code>anneal</code>: local search and simulated annealing</td><td>algorithm</td><td><span class="pill ok">Done</span></td></tr>
       <tr><td>5</td><td>Halo vs DRO: why the halo scores worse</td><td>physics</td><td><span class="pill ok">Done</span></td></tr>
       <tr><td>6</td><td>Designing better patterns: ideas to improve the score</td><td>algorithm</td><td><span class="pill ok">Done</span></td></tr>
+      <tr><td>7</td><td>Steering t0 and t2: <code>steer_matrix</code>, <code>state_from</code>, <code>move_steer</code></td><td>code</td><td><span class="pill next">Next</span></td></tr>
+      <tr><td>8</td><td><code>ArrowCounter</code>: O(N) instead of O(N²), and proving it's correct</td><td>algorithm</td><td><span class="pill next">Next</span></td></tr>
+      <tr><td>9</td><td><code>long_run.py</code>: reheats, fresh restarts, safe saving, diminishing returns</td><td>algorithm</td><td><span class="pill next">Next</span></td></tr>
+      <tr><td>10</td><td>Presenting: the results page and likely questions</td><td>presentation</td><td><span class="pill next">Next</span></td></tr>
     </tbody>
   </table></div>
 </section>
